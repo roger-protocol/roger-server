@@ -324,9 +324,9 @@ func NewRouter(s *Server) (http.Handler, error) {
 
 	handler := HandlerFromMux(strictHandler, r)
 	handler = validator(handler)
-	handler = corsMiddleware(handler)
 	handler = logger(handler)
 	handler = reqId(handler)
+	handler = corsMiddleware(handler)
 
 	return handler, nil
 }
