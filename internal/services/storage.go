@@ -1,0 +1,255 @@
+package services
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/roger-protocol/roger-server/internal/config"
+	"github.com/roger-protocol/roger-server/internal/convert"
+	"github.com/roger-protocol/roger-server/internal/crypto"
+	"github.com/roger-protocol/roger-server/internal/db"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+var (
+	ErrUnsupportedStorageKind                    = errors.New("unsupported storage kind")
+	ErrInvalidStorageConfig                      = errors.New("invalid storage config")
+	ErrInvalidStorageCredentials                 = errors.New("invalid storage credentials")
+	ErrInsufficientStorageCredentialsPermissions = errors.New("insufficient storage credentials permissions")
+	ErrStorageNotFound                           = errors.New("storage not found")
+	ErrStorageInUse                              = errors.New("storage is still used in one or more projects")
+	ErrStorageNameAlreadyUsed                    = errors.New("storage name already used by another storage object")
+	ErrMaxStorageObjectsLimitExceeded            = errors.New("max storage objects limit exceeded for this workspace")
+)
+
+type StorageService struct {
+	config *config.Config
+}
+
+func NewStorageService(cfg *config.Config) *StorageService {
+	return &StorageService{config: cfg}
+}
+
+// Storage Objects
+type StorageDriver interface {
+	Upload(ctx context.Context, key string, file io.Reader, contentType *string) error
+	Download(ctx context.Context, key string) (io.ReadCloser, error)
+	Delete(ctx context.Context, key string) error
+}
+
+func sanitizeRawConfig(kind string, rawConfig []byte) ([]byte, error) {
+	// Pick the config struct
+	var configStruct any
+	switch kind {
+	case "S3":
+		configStruct = &S3Config{}
+	default:
+		return nil, ErrUnsupportedStorageKind
+	}
+
+	// Unmarshal the raw config into the picked struct
+	if err := json.Unmarshal(rawConfig, configStruct); err != nil {
+		return nil, fmt.Errorf("unmarshal config: %w", err)
+	}
+
+	// Marshal the picked struct back to json (bytes)
+	configBytes, err := json.Marshal(configStruct)
+	if err != nil {
+		return nil, fmt.Errorf("marshal config: %w", err)
+	}
+	return configBytes, nil
+}
+func sanitizeRawCreds(kind string, rawCreds []byte) ([]byte, error) {
+	// Pick the creds struct
+	var credsStruct any
+	switch kind {
+	case "S3":
+		credsStruct = &S3Credentials{}
+	default:
+		return nil, ErrUnsupportedStorageKind
+	}
+
+	// Unmarshal the raw creds into the picked struct
+	if err := json.Unmarshal(rawCreds, credsStruct); err != nil {
+		return nil, fmt.Errorf("unmarshal credentials: %w", err)
+	}
+
+	// Marshal the picked struct back to json (bytes)
+	credsBytes, err := json.Marshal(credsStruct)
+	if err != nil {
+		return nil, fmt.Errorf("marshal credentials: %w", err)
+	}
+	return credsBytes, nil
+}
+
+func newStorageDriverFromBytes(ctx context.Context, kind string, configBytes, credBytes []byte) (StorageDriver, error) {
+	switch kind {
+	case "S3":
+		var cfg S3Config
+		var creds S3Credentials
+		if err := json.Unmarshal(configBytes, &cfg); err != nil {
+			return nil, fmt.Errorf("unmarshal config: %w", err)
+		}
+		if err := json.Unmarshal(credBytes, &creds); err != nil {
+			return nil, fmt.Errorf("unmarshal credentials: %w", err)
+		}
+		return newS3StorageDriver(ctx, cfg, creds)
+	default:
+		return nil, ErrUnsupportedStorageKind
+	}
+}
+
+func (s *StorageService) NewStorageDriver(ctx context.Context, kind string, config string, encryptedCreds []byte) (StorageDriver, error) {
+	credBytes, err := crypto.AESDecrypt(s.config.Server.DBEncryptionKey, encryptedCreds)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt credentials: %w", err)
+	}
+	return newStorageDriverFromBytes(ctx, kind, []byte(config), credBytes)
+}
+
+func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string, kind string, name string, rawConfig []byte, rawCreds []byte) (db.StorageObject, error) {
+	configBytes, err := sanitizeRawConfig(kind, rawConfig)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+	credBytes, err := sanitizeRawCreds(kind, rawCreds)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
+	if _, err := newStorageDriverFromBytes(ctx, kind, configBytes, credBytes); err != nil {
+		return db.StorageObject{}, err
+	}
+
+	// Encrypt credentials
+	encryptedCredsBytes, err := crypto.AESEncrypt(s.config.Server.DBEncryptionKey, credBytes)
+	if err != nil {
+		return db.StorageObject{}, fmt.Errorf("encrypt credentials: %w", err)
+	}
+
+	// Insert the storage object in the db
+	now := time.Now().UTC().Format(time.RFC3339)
+	o, err := q.CreateStorageObject(ctx, db.CreateStorageObjectParams{
+		ID:                   crypto.GenerateID("rgr_strg"),
+		WorkspaceID:          workspaceID,
+		Kind:                 kind,
+		Name:                 name,
+		Status:               "success",
+		StatusMessage:        convert.ToNullString(""),
+		ConfigJson:           string(configBytes),
+		EncryptedCredentials: encryptedCredsBytes,
+		CreatedAt:            now,
+		UpdatedAt:            now,
+		CreatedBy:            userID,
+		MaxStorageObjects:    int64(s.config.Features.Storage.MaxStorageObjectsPerWorkspace),
+	})
+	if err != nil {
+		if sqlErr, ok := errors.AsType[*sqlite.Error](err); ok {
+			if sqlErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+				return db.StorageObject{}, ErrStorageNameAlreadyUsed
+			}
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrMaxStorageObjectsLimitExceeded
+		}
+		return db.StorageObject{}, fmt.Errorf("insert storage object in db: %w", err)
+	}
+
+	return o, nil
+}
+
+func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, rawCreds []byte) (db.StorageObject, error) {
+	// Get the target storage object
+	storageObject, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
+		WorkspaceID: workspaceID,
+		ID:          storageObjectID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+	}
+
+	// Sanitize the passed raw credentials
+	credBytes, err := sanitizeRawCreds(storageObject.Kind, rawCreds)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
+	// Check if the config and credentials are valid
+	_, err = newStorageDriverFromBytes(ctx, storageObject.Kind, []byte(storageObject.ConfigJson), credBytes)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
+	// Encrypt the credentials
+	encryptedCreds, err := crypto.AESEncrypt(s.config.Server.DBEncryptionKey, credBytes)
+	if err != nil {
+		return db.StorageObject{}, fmt.Errorf("encrypt credentials: %w", err)
+	}
+
+	// Update the storage object row
+	newObject, err := q.RotateStorageObjectCredentials(ctx, db.RotateStorageObjectCredentialsParams{
+		ID:                   storageObjectID,
+		WorkspaceID:          workspaceID,
+		EncryptedCredentials: encryptedCreds,
+		UpdatedAt:            time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("rotate storage object credentials: %w", err)
+	}
+	return newObject, nil
+}
+
+func (s *StorageService) DeleteStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
+	deleted, err := q.DeleteStorageObject(ctx, db.DeleteStorageObjectParams{
+		ID:          storageObjectID,
+		WorkspaceID: workspaceID,
+	})
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		if sqlErr, ok := errors.AsType[*sqlite.Error](err); ok {
+			if sqlErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+				return db.StorageObject{}, ErrStorageInUse
+			}
+		}
+		return db.StorageObject{}, fmt.Errorf("delete storage object: %w", err)
+	}
+
+	return deleted, nil
+}
+
+func (s *StorageService) RenameStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, newName string) (db.StorageObject, error) {
+	renamed, err := q.RenameStorageObject(ctx, db.RenameStorageObjectParams{
+		ID:          storageObjectID,
+		WorkspaceID: workspaceID,
+		Name:        newName,
+		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		if sqlErr, ok := errors.AsType[*sqlite.Error](err); ok {
+			if sqlErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+				return db.StorageObject{}, ErrStorageNameAlreadyUsed
+			}
+		}
+		return db.StorageObject{}, fmt.Errorf("rename storage object: %w", err)
+	}
+
+	return renamed, nil
+}

@@ -31,6 +31,20 @@ type Session struct {
 	LastUsedAt           string         `json:"last_used_at"`
 }
 
+type StorageObject struct {
+	ID                   string         `json:"id"`
+	WorkspaceID          string         `json:"workspace_id"`
+	Kind                 string         `json:"kind"`
+	Name                 string         `json:"name"`
+	Status               string         `json:"status"`
+	StatusMessage        sql.NullString `json:"status_message"`
+	ConfigJson           string         `json:"config_json"`
+	EncryptedCredentials []byte         `json:"encrypted_credentials"`
+	CreatedAt            string         `json:"created_at"`
+	UpdatedAt            string         `json:"updated_at"`
+	CreatedBy            string         `json:"created_by"`
+}
+
 type User struct {
 	ID            string         `json:"id"`
 	Username      string         `json:"username"`
