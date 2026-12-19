@@ -21,3 +21,7 @@ func (s *Server) RotateStorageObject(ctx context.Context, request RotateStorageO
 func (s *Server) DeleteStorageObject(ctx context.Context, request DeleteStorageObjectRequestObject) (DeleteStorageObjectResponseObject, error) {
 	panic("unimplemented")
 }
+
+func (s *Server) IntrospectStorageObject(ctx context.Context, request IntrospectStorageObjectRequestObject) (IntrospectStorageObjectResponseObject, error) {
+	panic("unimplemented")
+}

@@ -21,3 +21,7 @@ func (s *Server) RenameCredential(ctx context.Context, request RenameCredentialR
 func (s *Server) RotateCredential(ctx context.Context, request RotateCredentialRequestObject) (RotateCredentialResponseObject, error) {
 	panic("unimplemented")
 }
+
+func (s *Server) IntrospectCredential(ctx context.Context, request IntrospectCredentialRequestObject) (IntrospectCredentialResponseObject, error) {
+	panic("unimplemented")
+}

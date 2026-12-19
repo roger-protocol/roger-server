@@ -2,7 +2,7 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Roger Protocol Specification",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "servers": [
     {
@@ -20,11 +20,16 @@
   ],
   "components": {
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT",
-        "description": "Enter the access_token returned by /auth/token"
+      "OAuth2": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "scopes": {},
+            "authorizationUrl": "/_roger/v1/auth/oauth?provider=google",
+            "tokenUrl": "/_roger/v1/auth/token",
+            "refreshUrl": "/_roger/v1/auth/token"
+          }
+        }
       }
     },
     "schemas": {
@@ -1344,7 +1349,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "responses": {
@@ -1392,7 +1397,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "responses": {
@@ -1432,7 +1437,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -1509,13 +1514,13 @@
       "get": {
         "operationId": "listStorageObjects",
         "summary": "List Storage Objects",
-        "description": "Return a list of every storage objects linked to a user's account",
+        "description": "Return a list of every storage objects linked to a user's workspace",
         "tags": [
           "Storage"
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "responses": {
@@ -1567,13 +1572,13 @@
       "post": {
         "operationId": "createStorageObject",
         "summary": "Create a Storage Object",
-        "description": "Create a new storage object under your account",
+        "description": "Create a new storage object under the current workspace",
         "tags": [
           "Storage"
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "requestBody": {
@@ -1598,7 +1603,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or invalid credentials. Possible error codes: `invalid_request`, `invalid_credentials`",
+            "description": "Invalid request or invalid credentials. Possible error codes: `invalid_request`, `invalid_credentials`, `insufficient_permissions`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1619,6 +1624,16 @@
           },
           "403": {
             "description": "The authenticated user does not have the permissions to perform this action. Possible error codes: `insufficient_permissions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The user has hit the max storage object limit. Possible error codes: `max_storage_objects_exceeded`",
             "content": {
               "application/json": {
                 "schema": {
@@ -1650,7 +1665,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -1752,13 +1767,13 @@
       "delete": {
         "operationId": "deleteStorageObject",
         "summary": "Delete a Storage Object",
-        "description": "Delete a storage object from your account. Note: It must not be used by any project before deletion",
+        "description": "Delete a storage object from the current workspace. Note: It must not be used by any project before deletion",
         "tags": [
           "Storage"
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -1858,7 +1873,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -1887,6 +1902,96 @@
         "responses": {
           "200": {
             "description": "Successfully rotated the storage object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageObject"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or invalid credentials. Possible error codes: `invalid_request`, `invalid_credentials`, `insufficient_permissions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request lacks valid authentication credentials. Possible error codes: `invalid_token`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated user does not have the permissions to perform this action. Possible error codes: `insufficient_permissions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource could not be found on this server or the user doesn't have access to it. Possible error codes: `resource_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_roger/v1/storage/{storageId}/introspect": {
+      "post": {
+        "operationId": "introspectStorageObject",
+        "summary": "Introspect Storage Object",
+        "description": "Refresh the storage object status and status message",
+        "tags": [
+          "Storage"
+        ],
+        "security": [
+          {
+            "OAuth2": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "A unique storage identifier",
+              "example": "rgr_strg_abc123"
+            },
+            "required": true,
+            "description": "A unique storage identifier",
+            "name": "storageId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully introspected the storage object",
             "content": {
               "application/json": {
                 "schema": {
@@ -1958,12 +2063,12 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successfully returned all of the account's projects",
+            "description": "Successfully returned all of the workspace's projects",
             "content": {
               "application/json": {
                 "schema": {
@@ -2000,13 +2105,13 @@
       "post": {
         "operationId": "createProject",
         "summary": "Create A Project",
-        "description": "Create a new project under the user's account with the provided name",
+        "description": "Create a new project under the current workspace with the provided name",
         "tags": [
           "Project"
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "requestBody": {
@@ -2076,6 +2181,16 @@
               }
             }
           },
+          "404": {
+            "description": "The requested resource could not be found on this server or the user doesn't have access to it. Possible error codes: `resource_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The user has hit the max project limit. Possible error codes: `max_projects_exceeded`",
             "content": {
@@ -2109,7 +2224,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2218,7 +2333,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2308,7 +2423,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2399,7 +2514,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2437,7 +2552,7 @@
             }
           },
           "400": {
-            "description": "Malformed request body, headers, params or query. Possible error codes: `invalid_request`",
+            "description": "Invalid request or invalid credentials: Possible error codes: `invalid_request`, `invalid_credentials`, `insufficient_permissions`",
             "content": {
               "application/json": {
                 "schema": {
@@ -2476,6 +2591,16 @@
               }
             }
           },
+          "422": {
+            "description": "The project has hit the max credential limit. Possible error codes: `max_credentials_exceeded`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
             "content": {
@@ -2499,7 +2624,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2618,7 +2743,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2729,7 +2854,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2769,6 +2894,107 @@
         "responses": {
           "200": {
             "description": "Successfully rotated credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or invalid credentials: Possible error codes: `invalid_request`, `invalid_credentials`, `insufficient_permissions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request lacks valid authentication credentials. Possible error codes: `invalid_token`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated user does not have the permissions to perform this action. Possible error codes: `insufficient_permissions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource could not be found on this server or the user doesn't have access to it. Possible error codes: `resource_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_roger/v1/project/{projectId}/credentials/{credentialId}/introspect": {
+      "post": {
+        "operationId": "introspectCredential",
+        "summary": "Introspect Credential",
+        "description": "Refresh the status and status message of the credential",
+        "tags": [
+          "Credentials"
+        ],
+        "security": [
+          {
+            "OAuth2": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "A unique project identifier",
+              "example": "rgr_prj_abc123"
+            },
+            "required": true,
+            "description": "A unique project identifier",
+            "name": "projectId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "A credential unique identifier",
+              "example": "rgr_cred_abc123"
+            },
+            "required": true,
+            "description": "A credential unique identifier",
+            "name": "credentialId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully introspected credential",
             "content": {
               "application/json": {
                 "schema": {
@@ -2840,7 +3066,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -2866,6 +3092,16 @@
                   "items": {
                     "$ref": "#/components/schemas/Environment"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request body, headers, params or query. Possible error codes: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2921,7 +3157,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3030,6 +3266,16 @@
               }
             }
           },
+          "422": {
+            "description": "The project has hit the max environment limit. Possible error codes: `max_environments_exceeded`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
             "content": {
@@ -3053,7 +3299,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3154,7 +3400,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3245,7 +3491,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3364,6 +3610,16 @@
               }
             }
           },
+          "422": {
+            "description": "The project has hit the max deployment limit or the universe environment manifest exceeds the max place limit. Possible error codes: `max_deployments_exceeded`, `max_places_exceeded`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
             "content": {
@@ -3387,7 +3643,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3498,7 +3754,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3609,7 +3865,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -3694,6 +3950,16 @@
           },
           "404": {
             "description": "The requested resource could not be found on this server or the user doesn't have access to it. Possible error codes: `resource_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The uploaded artifact exceeds the maximum allowed file size. Possible error codes: `file_too_large`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3791,9 +4057,9 @@
                         "core:projects": {
                           "type": "object",
                           "properties": {
-                            "maxProjectsPerAccount": {
+                            "maxProjectsPerWorkspace": {
                               "type": "number",
-                              "description": "The maximum number of projects an account can hold",
+                              "description": "The maximum number of projects a workspace can hold",
                               "example": 10
                             },
                             "minProjectNameLength": {
@@ -3823,7 +4089,7 @@
                             }
                           },
                           "required": [
-                            "maxProjectsPerAccount",
+                            "maxProjectsPerWorkspace",
                             "minProjectNameLength",
                             "maxProjectNameLength",
                             "supportedProjectKinds"
@@ -3941,9 +4207,9 @@
                         "core:storage": {
                           "type": "object",
                           "properties": {
-                            "maxStorageObjectsPerAccount": {
+                            "maxStorageObjectsPerWorkspace": {
                               "type": "integer",
-                              "description": "The maximum amount of storage objects an account can hold",
+                              "description": "The maximum amount of storage objects a workspace can hold",
                               "example": 3
                             },
                             "minStorageNameLength": {
@@ -3973,7 +4239,7 @@
                             }
                           },
                           "required": [
-                            "maxStorageObjectsPerAccount",
+                            "maxStorageObjectsPerWorkspace",
                             "minStorageNameLength",
                             "maxStorageNameLength",
                             "supportedStorageKinds"
@@ -4056,7 +4322,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -4158,7 +4424,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -4270,6 +4536,26 @@
               }
             }
           },
+          "409": {
+            "description": "A target with this name already exists in the environment. Possible error codes: `target_already_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The project has hit the max target limit or the universe environment has hit the max place limit. Possible error codes: `max_targets_exceeded`, `max_places_exceeded`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The server couldn't handle your request due to an internal error. Possible error codes: `server_error`",
             "content": {
@@ -4293,7 +4579,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [
@@ -4422,7 +4708,7 @@
         ],
         "security": [
           {
-            "bearerAuth": []
+            "OAuth2": []
           }
         ],
         "parameters": [

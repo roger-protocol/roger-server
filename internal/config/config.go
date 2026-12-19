@@ -111,10 +111,10 @@ type AuthProvider struct {
 }
 
 type ProjectsFeatureConfig struct {
-	MaxProjectsPerAccount int      `yaml:"maxProjectsPerAccount" json:"maxProjectsPerAccount" jsonschema:"default=10"`
-	MinProjectNameLength  int      `yaml:"minProjectNameLength" json:"minProjectNameLength" jsonschema:"default=3"`
-	MaxProjectNameLength  int      `yaml:"maxProjectNameLength" json:"maxProjectNameLength" jsonschema:"default=64"`
-	SupportedProjectKinds []string `yaml:"supportedProjectKinds" json:"supportedProjectKinds" jsonschema:"enum=game"`
+	MaxProjectsPerWorkspace int      `yaml:"maxProjectsPerWorkspace" json:"maxProjectsPerWorkspace" jsonschema:"default=10"`
+	MinProjectNameLength    int      `yaml:"minProjectNameLength" json:"minProjectNameLength" jsonschema:"default=3"`
+	MaxProjectNameLength    int      `yaml:"maxProjectNameLength" json:"maxProjectNameLength" jsonschema:"default=64"`
+	SupportedProjectKinds   []string `yaml:"supportedProjectKinds" json:"supportedProjectKinds" jsonschema:"enum=game"`
 }
 
 type EnvironmentsFeatureConfig struct {
@@ -139,10 +139,10 @@ type CredentialsFeatureConfig struct {
 }
 
 type StorageFeatureConfig struct {
-	MaxStorageObjectsPerAccount int      `yaml:"maxStorageObjectsPerAccount" json:"maxStorageObjectsPerAccount" jsonschema:"default=3"`
-	MinStorageNameLength        int      `yaml:"minStorageNameLength" json:"minStorageNameLength" jsonschema:"default=3"`
-	MaxStorageNameLength        int      `yaml:"maxStorageNameLength" json:"maxStorageNameLength" jsonschema:"default=64"`
-	SupportedStorageKinds       []string `yaml:"supportedStorageKinds" json:"supportedStorageKinds" jsonschema:"enum=S3,enum=internal"`
+	MaxStorageObjectsPerWorkspace int      `yaml:"maxStorageObjectsPerWorkspace" json:"maxStorageObjectsPerWorkspace" jsonschema:"default=3"`
+	MinStorageNameLength          int      `yaml:"minStorageNameLength" json:"minStorageNameLength" jsonschema:"default=3"`
+	MaxStorageNameLength          int      `yaml:"maxStorageNameLength" json:"maxStorageNameLength" jsonschema:"default=64"`
+	SupportedStorageKinds         []string `yaml:"supportedStorageKinds" json:"supportedStorageKinds" jsonschema:"enum=S3,enum=internal"`
 }
 
 type DeploymentsFeatureConfig struct {

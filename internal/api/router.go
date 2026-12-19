@@ -40,7 +40,7 @@ type actorContextKey struct{}
 
 type AuthMethod string
 
-const AuthMethodBearer AuthMethod = "bearer"
+const AuthMethodOAuth2 AuthMethod = "oauth2"
 
 type Actor struct {
 	UserID      string
@@ -154,7 +154,7 @@ func clientCountryFromHeader(header string) func(http.Handler) http.Handler {
 func makeAuthenticationFunc(tokens *services.TokenService) openapi3filter.AuthenticationFunc {
 	return func(ctx context.Context, ai *openapi3filter.AuthenticationInput) error {
 		switch ai.SecuritySchemeName {
-		case "bearerAuth":
+		case "OAuth2":
 			authHeader := ai.RequestValidationInput.Request.Header.Get("Authorization")
 			if authHeader == "" {
 				return &AuthError{Code: "invalid_token", ErrorDescription: "missing Authorization header"}
@@ -179,7 +179,7 @@ func makeAuthenticationFunc(tokens *services.TokenService) openapi3filter.Authen
 				SessionID:   claims.SessionId,
 				WorkspaceID: claims.WorkspaceId,
 				JwtID:       claims.ID,
-				AuthMethod:  AuthMethodBearer,
+				AuthMethod:  AuthMethodOAuth2,
 			}
 
 			ctx = context.WithValue(ctx, actorContextKey{}, actor)

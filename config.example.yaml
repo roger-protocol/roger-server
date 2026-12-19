@@ -2,7 +2,7 @@
 server:
   name: Official Roger Node
   description: The official Roger node powered by rogerd
-  version: v0.2.2
+  version: v0.4.0
   addr: :8080
   server_url: http://localhost:8080
   db_path: rogerd.db
@@ -35,7 +35,7 @@ features:
         name: Google
         kind: google
   core:projects:
-    maxProjectsPerAccount: 10
+    maxProjectsPerWorkspace: 10
     minProjectNameLength: 3
     maxProjectNameLength: 64
     supportedProjectKinds:
@@ -58,7 +58,7 @@ features:
     supportedCredentialKinds:
       - api-key
   core:storage:
-    maxStorageObjectsPerAccount: 3
+    maxStorageObjectsPerWorkspace: 3
     minStorageNameLength: 3
     maxStorageNameLength: 64
     supportedStorageKinds:
