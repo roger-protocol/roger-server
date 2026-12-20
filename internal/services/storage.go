@@ -128,7 +128,7 @@ func sanitizeRawCreds(kind string, rawCreds []byte) ([]byte, error) {
 	return credsBytes, nil
 }
 
-func newStorageDriverFromBytes(ctx context.Context, kind string, configBytes, credBytes []byte) (StorageDriver, error) {
+func (s *StorageService) newStorageDriverFromBytes(ctx context.Context, kind string, configBytes, credBytes []byte) (StorageDriver, error) {
 	switch kind {
 	case "S3":
 		var cfg S3Config
@@ -140,6 +140,11 @@ func newStorageDriverFromBytes(ctx context.Context, kind string, configBytes, cr
 			return nil, fmt.Errorf("unmarshal credentials: %w", err)
 		}
 		return newS3StorageDriver(ctx, cfg, creds)
+	case "internal":
+		if s.internalDriver == nil {
+			return nil, ErrUnsupportedStorageKind
+		}
+		return s.internalDriver, nil
 	default:
 		return nil, ErrUnsupportedStorageKind
 	}
@@ -150,7 +155,7 @@ func (s *StorageService) NewStorageDriver(ctx context.Context, kind string, conf
 	if err != nil {
 		return nil, fmt.Errorf("decrypt credentials: %w", err)
 	}
-	return newStorageDriverFromBytes(ctx, kind, []byte(config), credBytes)
+	return s.newStorageDriverFromBytes(ctx, kind, []byte(config), credBytes)
 }
 
 func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string, kind string, name string, rawConfig []byte, rawCreds []byte) (db.StorageObject, error) {
@@ -163,7 +168,7 @@ func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries,
 		return db.StorageObject{}, err
 	}
 
-	if _, err := newStorageDriverFromBytes(ctx, kind, configBytes, credBytes); err != nil {
+	if _, err := s.newStorageDriverFromBytes(ctx, kind, configBytes, credBytes); err != nil {
 		return db.StorageObject{}, err
 	}
 
@@ -224,7 +229,7 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 	}
 
 	// Check if the config and credentials are valid
-	_, err = newStorageDriverFromBytes(ctx, storageObject.Kind, []byte(storageObject.ConfigJson), credBytes)
+	_, err = s.newStorageDriverFromBytes(ctx, storageObject.Kind, []byte(storageObject.ConfigJson), credBytes)
 	if err != nil {
 		return db.StorageObject{}, err
 	}
