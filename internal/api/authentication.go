@@ -165,7 +165,7 @@ func (s *Server) ExchangeToken(ctx context.Context, request ExchangeTokenRequest
 
 		return ExchangeToken200JSONResponse{
 			AccessToken:  createdSession.AccessToken,
-			ExpiresIn:    int(services.JwtTTL.Seconds()),
+			ExpiresIn:    s.config.Auth.JwtTTLSeconds,
 			RefreshToken: createdSession.RefreshToken,
 			TokenType:    "Bearer",
 		}, nil
@@ -189,7 +189,7 @@ func (s *Server) ExchangeToken(ctx context.Context, request ExchangeTokenRequest
 
 		return ExchangeToken200JSONResponse{
 			AccessToken:  newSession.AccessToken,
-			ExpiresIn:    int(services.JwtTTL.Seconds()),
+			ExpiresIn:    s.config.Auth.JwtTTLSeconds,
 			RefreshToken: newSession.RefreshToken,
 			TokenType:    "Bearer",
 		}, nil
