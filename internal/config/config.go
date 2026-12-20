@@ -54,6 +54,8 @@ type AuthConfig struct {
 	AllowedRedirectURIs []string `yaml:"allowed_redirect_uris" json:"allowed_redirect_uris"`
 	// An array of compiled globs used internally to match URLs
 	CompiledRedirectGlobs []*glob.Pattern `yaml:"-" jsonschema:"-"`
+	// The time to live of jwt tokens
+	JwtTTLSeconds int `yaml:"jwt_ttl_seconds" json:"jwt_ttl_seconds"`
 }
 
 type OAuthAppConfig struct {

@@ -16,6 +16,7 @@ auth:
   allowed_redirect_uris:
     - "http://localhost:*/*"
     - "http://127.0.0.1:*/*"
+  jwt_ttl_seconds: 900 # 15 minutes
   providers:
     google:
       client_id: ${GOOGLE_CLIENT_ID}

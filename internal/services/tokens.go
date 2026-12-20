@@ -31,15 +31,13 @@ type TokenService struct {
 
 func NewTokenService(logger *slog.Logger, cfg *config.Config) *TokenService {
 	serviceLogger := logger.With(slog.String("service", "tokens"))
-	revokedCache := cache.New[string, struct{}](JwtTTL, serviceLogger.With(slog.String("cache", "revoked_jwts")))
+	revokedCache := cache.New[string, struct{}](time.Duration(cfg.Auth.JwtTTLSeconds), serviceLogger.With(slog.String("cache", "revoked_jwts")))
 	return &TokenService{logger: serviceLogger, config: cfg, revokedCache: revokedCache}
 }
 
 func (s *TokenService) Close() {
 	s.revokedCache.Close()
 }
-
-const JwtTTL = 15 * time.Minute
 
 type JWTClaims struct {
 	jwt.RegisteredClaims
@@ -68,7 +66,7 @@ func (s *TokenService) CreateJWT(user db.User, workspaceId string, sessionId str
 		Issuer:        s.config.Server.ServerURL,
 		Subject:       user.ID,
 		IssuedAt:      jwt.NewNumericDate(now),
-		ExpiresAt:     jwt.NewNumericDate(now.Add(JwtTTL)),
+		ExpiresAt:     jwt.NewNumericDate(now.Add(time.Duration(s.config.Auth.JwtTTLSeconds))),
 		SessionId:     sessionId,
 		WorkspaceId:   workspaceId,
 		Username:      user.Username,
@@ -139,5 +137,5 @@ func (s *TokenService) RevokeJwt(ctx context.Context, jti string) {
 	if jti == "" {
 		return
 	}
-	s.revokedCache.Set(jti, struct{}{}, JwtTTL)
+	s.revokedCache.Set(jti, struct{}{}, time.Duration(s.config.Auth.JwtTTLSeconds))
 }
