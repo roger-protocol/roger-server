@@ -29,11 +29,51 @@ var (
 )
 
 type StorageService struct {
-	config *config.Config
+	config         *config.Config
+	internalDriver StorageDriver
 }
 
-func NewStorageService(cfg *config.Config) *StorageService {
-	return &StorageService{config: cfg}
+func NewStorageService(cfg *config.Config) (*StorageService, error) {
+	service := StorageService{config: cfg}
+
+	if cfg.Storage != nil {
+		switch cfg.Storage.Driver {
+		case "local":
+			internalDriver, err := newLocalStorageDriver(cfg.Storage.LocalDirectory)
+			if err != nil {
+				return nil, fmt.Errorf("create internal storage driver (local): %w", err)
+			}
+			service.internalDriver = internalDriver
+		case "s3":
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+			defer cancel()
+			s3Config := cfg.Storage.S3Config
+			if s3Config == nil {
+				return nil, errors.New("missing internal s3 configuration")
+			}
+			internalDriver, err := newS3StorageDriver(ctx, S3Config{
+				StorageEndpoint: s3Config.Endpoint,
+				BucketName:      s3Config.Bucket,
+				Region:          s3Config.Region,
+			}, S3Credentials{
+				AccessKeyID:     s3Config.AccessKeyID,
+				SecretAccessKey: s3Config.SecretAccessKey,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("create internal storage driver (s3): %w", err)
+			}
+			service.internalDriver = internalDriver
+		}
+	}
+
+	return &service, nil
+}
+
+func (s *StorageService) Close() error {
+	if c, ok := s.internalDriver.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
 }
 
 // Storage Objects

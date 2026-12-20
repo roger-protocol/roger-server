@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"fmt"
 	"log/slog"
 
 	"github.com/roger-protocol/roger-server/internal/config"
@@ -25,13 +26,16 @@ type Server struct {
 
 var _ StrictServerInterface = (*Server)(nil)
 
-func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logger) *Server {
+func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logger) (*Server, error) {
 	workspaces := services.NewWorkspaceService(db)
 	users := services.NewUserService(db, workspaces)
 	tokens := services.NewTokenService(logger, cfg)
 	providers := services.NewProviderService(cfg)
 	sessions := services.NewSessionService(tokens)
-	storage := services.NewStorageService(cfg)
+	storage, err := services.NewStorageService(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("create storage service: %w", err)
+	}
 	oauth := services.NewOAuthService(logger, db, providers, users)
 
 	return &Server{
@@ -46,10 +50,11 @@ func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logge
 		oauth:      oauth,
 		workspaces: workspaces,
 		storage:    storage,
-	}
+	}, nil
 }
 
 func (s *Server) Close() {
 	s.tokens.Close()
 	s.oauth.Close()
+	s.storage.Close()
 }

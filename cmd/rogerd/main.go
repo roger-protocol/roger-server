@@ -49,7 +49,10 @@ func run() error {
 	defer database.Close()
 
 	queries := db.New(database)
-	server := api.NewServer(database, queries, cfg, logger)
+	server, err := api.NewServer(database, queries, cfg, logger)
+	if err != nil {
+		return fmt.Errorf("create server: %w", err)
+	}
 	defer server.Close()
 	router, err := api.NewRouter(server)
 
