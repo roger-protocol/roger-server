@@ -26,6 +26,7 @@ var (
 	ErrStorageInUse                              = errors.New("storage is still used in one or more projects")
 	ErrStorageNameAlreadyUsed                    = errors.New("storage name already used by another storage object")
 	ErrMaxStorageObjectsLimitExceeded            = errors.New("max storage objects limit exceeded for this workspace")
+	ErrStorageObjectImmutable                    = errors.New("this storage object is immutable and cannot be modified")
 )
 
 type StorageService struct {
@@ -187,7 +188,7 @@ func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries,
 		Name:                 name,
 		Status:               "success",
 		StatusMessage:        convert.ToNullString(""),
-		ConfigJson:           string(configBytes),
+		ConfigJson:           convert.ToNullString(string(configBytes)),
 		EncryptedCredentials: encryptedCredsBytes,
 		CreatedAt:            now,
 		UpdatedAt:            now,
@@ -221,6 +222,9 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 		}
 		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
 	}
+	if storageObject.Kind == "internal" {
+		return db.StorageObject{}, ErrStorageObjectImmutable
+	}
 
 	// Sanitize the passed raw credentials
 	credBytes, err := sanitizeRawCreds(storageObject.Kind, rawCreds)
@@ -229,7 +233,12 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 	}
 
 	// Check if the config and credentials are valid
-	_, err = s.newStorageDriverFromBytes(ctx, storageObject.Kind, []byte(storageObject.ConfigJson), credBytes)
+	var config string
+	if configPtr := convert.FromNullString(storageObject.ConfigJson); configPtr != nil {
+		config = *configPtr
+	}
+
+	_, err = s.newStorageDriverFromBytes(ctx, storageObject.Kind, []byte(config), credBytes)
 	if err != nil {
 		return db.StorageObject{}, err
 	}
@@ -257,6 +266,20 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 }
 
 func (s *StorageService) DeleteStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
+	object, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
+		ID:          storageObjectID,
+		WorkspaceID: workspaceID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+	}
+	if object.Kind == "internal" {
+		return db.StorageObject{}, ErrStorageObjectImmutable
+	}
+
 	deleted, err := q.DeleteStorageObject(ctx, db.DeleteStorageObjectParams{
 		ID:          storageObjectID,
 		WorkspaceID: workspaceID,

@@ -38,8 +38,10 @@ type StorageObject struct {
 	Name                 string         `json:"name"`
 	Status               string         `json:"status"`
 	StatusMessage        sql.NullString `json:"status_message"`
-	ConfigJson           string         `json:"config_json"`
+	ConfigJson           sql.NullString `json:"config_json"`
 	EncryptedCredentials []byte         `json:"encrypted_credentials"`
+	StorageCapacity      sql.NullInt64  `json:"storage_capacity"`
+	StorageUsed          int64          `json:"storage_used"`
 	CreatedAt            string         `json:"created_at"`
 	UpdatedAt            string         `json:"updated_at"`
 	CreatedBy            string         `json:"created_by"`

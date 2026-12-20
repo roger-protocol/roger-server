@@ -26,3 +26,10 @@ func BoolToNullInt64(b bool, valid bool) sql.NullInt64 {
 		Valid: valid,
 	}
 }
+
+func FromNullInt64(i sql.NullInt64) *int64 {
+	if i.Valid {
+		return &i.Int64
+	}
+	return nil
+}

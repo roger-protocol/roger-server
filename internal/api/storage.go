@@ -28,7 +28,11 @@ func (s *Server) toApiStorageObject(object db.StorageObject) (StorageObject, err
 	switch kind {
 	case "S3":
 		var config services.S3Config
-		if err := json.Unmarshal([]byte(object.ConfigJson), &config); err != nil {
+		var rawConfig string
+		if configPtr := convert.FromNullString(object.ConfigJson); configPtr != nil {
+			rawConfig = *configPtr
+		}
+		if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
 			return StorageObject{}, fmt.Errorf("parse storage config: %w", err)
 		}
 
@@ -46,7 +50,24 @@ func (s *Server) toApiStorageObject(object db.StorageObject) (StorageObject, err
 			UpdatedAt:       updatedAt,
 		})
 		return S3StorageObject, nil
-
+	case "internal":
+		var storageCapacity int64
+		if storageCapacityPtr := convert.FromNullInt64(object.StorageCapacity); storageCapacityPtr != nil {
+			storageCapacity = *storageCapacityPtr
+		}
+		var InternalStorageObject StorageObject
+		InternalStorageObject.FromInternalStorage(InternalStorage{
+			Id:              object.ID,
+			Name:            object.Name,
+			Kind:            InternalStorageKind(object.Kind),
+			Status:          InternalStorageStatus(object.Status),
+			StatusMessage:   convert.FromNullString(object.StatusMessage),
+			StorageCapacity: int(storageCapacity),
+			StorageUsed:     int(object.StorageUsed),
+			CreatedAt:       createdAt,
+			UpdatedAt:       updatedAt,
+		})
+		return InternalStorageObject, nil
 	default:
 		return StorageObject{}, services.ErrUnsupportedStorageKind
 	}
@@ -192,6 +213,9 @@ func (s *Server) RotateStorageObject(ctx context.Context, request RotateStorageO
 		if errors.Is(err, services.ErrInvalidStorageCredentials) {
 			return RotateStorageObject400JSONResponse(newApiError("invalid_credentials", err.Error())), nil
 		}
+		if errors.Is(err, services.ErrStorageObjectImmutable) {
+			return RotateStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
+		}
 		return nil, fmt.Errorf("rotate storage object: %w", err)
 	}
 
@@ -216,6 +240,9 @@ func (s *Server) DeleteStorageObject(ctx context.Context, request DeleteStorageO
 		}
 		if errors.Is(err, services.ErrStorageInUse) {
 			return DeleteStorageObject409JSONResponse(newApiError("storage_in_use", err.Error())), nil
+		}
+		if errors.Is(err, services.ErrStorageObjectImmutable) {
+			return DeleteStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		return nil, fmt.Errorf("delete storage object: %w", err)
 	}

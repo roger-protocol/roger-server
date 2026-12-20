@@ -60,3 +60,19 @@ SET
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
 RETURNING *;
+
+-- name: IncrementStorageObjectUsage :one
+UPDATE storage_objects
+SET
+    storage_used = storage_used + @uploaded_file_size,
+    updated_at = ?
+WHERE id = ? AND workspace_id = ?
+RETURNING *;
+
+-- name: DecrementStorageObjectUsage :one
+UPDATE storage_objects
+SET
+    storage_used = storage_used - @deleted_file_size,
+    updated_at = ?
+WHERE id = ? AND workspace_id = ?
+RETURNING *;
