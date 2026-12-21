@@ -71,15 +71,12 @@ func newS3StorageDriver(ctx context.Context, config S3Config, creds S3Credential
 		return nil, classifyS3Error(err)
 	}
 
-	exists, err := client.BucketExists(ctx, config.BucketName)
-	if err != nil {
-		return nil, classifyS3Error(err)
-	}
-	if !exists {
-		return nil, ErrInvalidS3Bucket
+	driver := s3StorageDriver{client: client, bucket: config.BucketName}
+	if err := driver.Introspect(ctx); err != nil {
+		return nil, err
 	}
 
-	return &s3StorageDriver{client: client, bucket: config.BucketName}, nil
+	return &driver, nil
 }
 
 func (s *s3StorageDriver) Upload(ctx context.Context, key string, file io.Reader, contentType *string) error {
@@ -107,4 +104,16 @@ func (s *s3StorageDriver) Download(ctx context.Context, key string) (io.ReadClos
 func (s *s3StorageDriver) Delete(ctx context.Context, key string) error {
 	err := s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
 	return classifyS3Error(err)
+}
+
+func (s *s3StorageDriver) Introspect(ctx context.Context) error {
+	exists, err := s.client.BucketExists(ctx, s.bucket)
+	if err != nil {
+		return classifyS3Error(err)
+	}
+	if !exists {
+		return ErrInvalidS3Bucket
+	}
+
+	return nil
 }

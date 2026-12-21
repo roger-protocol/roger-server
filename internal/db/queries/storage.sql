@@ -56,6 +56,8 @@ RETURNING *;
 -- name: RotateStorageObjectCredentials :one
 UPDATE storage_objects
 SET
+    status = ?,
+    status_message = ?,
     encrypted_credentials = ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
@@ -73,6 +75,15 @@ RETURNING *;
 UPDATE storage_objects
 SET
     storage_used = storage_used - @deleted_file_size,
+    updated_at = ?
+WHERE id = ? AND workspace_id = ?
+RETURNING *;
+
+-- name: SetStorageStatus :one
+UPDATE storage_objects
+SET
+    status = ?,
+    status_message = ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
 RETURNING *;

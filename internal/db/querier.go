@@ -39,6 +39,7 @@ type Querier interface {
 	RotateStorageObjectCredentials(ctx context.Context, arg RotateStorageObjectCredentialsParams) (StorageObject, error)
 	SetProviderLastUsed(ctx context.Context, arg SetProviderLastUsedParams) (Provider, error)
 	SetProviderRawClaims(ctx context.Context, arg SetProviderRawClaimsParams) (Provider, error)
+	SetStorageStatus(ctx context.Context, arg SetStorageStatusParams) (StorageObject, error)
 	UpdateEmail(ctx context.Context, arg UpdateEmailParams) (User, error)
 	UpdateUsername(ctx context.Context, arg UpdateUsernameParams) (User, error)
 }

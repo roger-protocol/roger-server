@@ -121,6 +121,10 @@ func (s *Server) CreateStorageObject(ctx context.Context, request CreateStorageO
 	if !slices.Contains(config.SupportedStorageKinds, meta.Kind) {
 		return CreateStorageObject400JSONResponse(newApiError("invalid_request", "Unsupported storage kind")), nil
 	}
+	// Just in case
+	if meta.Kind == "internal" {
+		return CreateStorageObject400JSONResponse(newApiError("invalid_request", "Cannot create a storage object of type 'internal'")), nil
+	}
 
 	if len(meta.Name) < config.MinStorageNameLength {
 		return CreateStorageObject400JSONResponse(newApiError("invalid_request", fmt.Sprintf("The provided storage name is too short (< %v)", config.MinStorageNameLength))), nil
@@ -255,5 +259,25 @@ func (s *Server) DeleteStorageObject(ctx context.Context, request DeleteStorageO
 }
 
 func (s *Server) IntrospectStorageObject(ctx context.Context, request IntrospectStorageObjectRequestObject) (IntrospectStorageObjectResponseObject, error) {
-	panic("unimplemented")
+	actor, ok := GetActorFromContext(ctx)
+	if !ok {
+		return IntrospectStorageObject500JSONResponse(serverError), nil
+	}
+
+	updated, err := s.storage.IntrospectStorageObject(ctx, s.queries, actor.WorkspaceID, request.StorageId)
+	if err != nil {
+		if errors.Is(err, services.ErrStorageNotFound) {
+			return IntrospectStorageObject404JSONResponse(newApiError("resource_not_found", err.Error())), nil
+		}
+		if errors.Is(err, services.ErrUnsupportedStorageKind) {
+			return IntrospectStorageObject500JSONResponse(newApiError("server_error", "This storage object kind is no longer supported by the node")), nil
+		}
+		return nil, fmt.Errorf("introspect storage object: %w", err)
+	}
+
+	storageObject, err := s.toApiStorageObject(updated)
+	if err != nil {
+		return nil, err
+	}
+	return IntrospectStorageObject200JSONResponse(storageObject), nil
 }

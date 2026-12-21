@@ -19,7 +19,7 @@ type localStorageDriver struct {
 	root    *os.Root
 }
 
-func newLocalStorageDriver(dirPath string) (*localStorageDriver, error) {
+func newLocalStorageDriver(ctx context.Context, dirPath string) (*localStorageDriver, error) {
 	absPath, err := filepath.Abs(dirPath)
 	if err != nil {
 		return nil, fmt.Errorf("get absolute storage dir path: %w", err)
@@ -41,10 +41,17 @@ func newLocalStorageDriver(dirPath string) (*localStorageDriver, error) {
 		return nil, fmt.Errorf("create blobs folder: %w", err)
 	}
 
-	return &localStorageDriver{
+	driver := &localStorageDriver{
 		dirPath: absPath,
 		root:    root,
-	}, nil
+	}
+
+	if err := driver.Introspect(ctx); err != nil {
+		root.Close()
+		return nil, err
+	}
+
+	return driver, nil
 }
 
 func (l *localStorageDriver) Close() error {
@@ -130,6 +137,55 @@ func (l *localStorageDriver) Delete(ctx context.Context, key string) error {
 	// Delete the file
 	if err := l.root.Remove(blobPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove blob: %w", err)
+	}
+
+	return nil
+}
+
+func (l *localStorageDriver) Introspect(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	// Check directories
+	for _, dir := range []string{".tmp", "blobs"} {
+		info, err := l.root.Stat(dir)
+		if err != nil {
+			return fmt.Errorf("get %s stat: %w", dir, err)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", dir)
+		}
+	}
+
+	// Test write
+	// Generate probe path
+	var randomSuffix [8]byte
+	if _, err := rand.Read(randomSuffix[:]); err != nil {
+		return fmt.Errorf("generate probe random suffix: %w", err)
+	}
+	probePath := filepath.Join(".tmp", ".probe-"+hex.EncodeToString(randomSuffix[:]))
+
+	// Create temporary probe file
+	handle, err := l.root.OpenFile(probePath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o640)
+	if err != nil {
+		return fmt.Errorf("create probe file: %w", err)
+	}
+	defer func() { l.root.Remove(probePath) }()
+
+	// Test write
+	if _, err := handle.Write([]byte("ok")); err != nil {
+		handle.Close()
+		return fmt.Errorf("write to probe file: %w", err)
+	}
+	if err := handle.Sync(); err != nil {
+		handle.Close()
+		return fmt.Errorf("commit probe file: %w", err)
+	}
+
+	// Close probe file
+	if err := handle.Close(); err != nil {
+		return fmt.Errorf("close probe file: %w", err)
 	}
 
 	return nil

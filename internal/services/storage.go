@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"github.com/roger-protocol/roger-server/internal/config"
 	"github.com/roger-protocol/roger-server/internal/convert"
 	"github.com/roger-protocol/roger-server/internal/crypto"
 	"github.com/roger-protocol/roger-server/internal/db"
+	"github.com/roger-protocol/roger-server/internal/logging"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -38,16 +40,17 @@ func NewStorageService(cfg *config.Config) (*StorageService, error) {
 	service := StorageService{config: cfg}
 
 	if cfg.Storage != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+		defer cancel()
+
 		switch cfg.Storage.Driver {
 		case "local":
-			internalDriver, err := newLocalStorageDriver(cfg.Storage.LocalDirectory)
+			internalDriver, err := newLocalStorageDriver(ctx, cfg.Storage.LocalDirectory)
 			if err != nil {
 				return nil, fmt.Errorf("create internal storage driver (local): %w", err)
 			}
 			service.internalDriver = internalDriver
 		case "s3":
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
-			defer cancel()
 			s3Config := cfg.Storage.S3Config
 			if s3Config == nil {
 				return nil, errors.New("missing internal s3 configuration")
@@ -82,6 +85,7 @@ type StorageDriver interface {
 	Upload(ctx context.Context, key string, file io.Reader, contentType *string) error
 	Download(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
+	Introspect(ctx context.Context) error
 }
 
 func sanitizeRawConfig(kind string, rawConfig []byte) ([]byte, error) {
@@ -253,6 +257,8 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 	newObject, err := q.RotateStorageObjectCredentials(ctx, db.RotateStorageObjectCredentialsParams{
 		ID:                   storageObjectID,
 		WorkspaceID:          workspaceID,
+		Status:               "success",
+		StatusMessage:        convert.ToNullString(""),
 		EncryptedCredentials: encryptedCreds,
 		UpdatedAt:            time.Now().UTC().Format(time.RFC3339),
 	})
@@ -320,4 +326,70 @@ func (s *StorageService) RenameStorageObject(ctx context.Context, q *db.Queries,
 	}
 
 	return renamed, nil
+}
+
+func (s *StorageService) IntrospectStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
+	// Retrieve Storage Object
+	storageObject, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
+		ID:          storageObjectID,
+		WorkspaceID: workspaceID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+	}
+
+	// Retrieve the introspection error
+	var introspectErr error
+	if storageObject.Kind == "internal" {
+		if s.internalDriver == nil {
+			return db.StorageObject{}, ErrUnsupportedStorageKind
+		}
+		introspectErr = s.internalDriver.Introspect(ctx)
+	} else {
+		_, err := s.NewStorageDriver(ctx, storageObject.Kind, storageObject.ConfigJson.String, storageObject.EncryptedCredentials)
+		if err != nil {
+			if errors.Is(err, ErrUnsupportedStorageKind) {
+				return db.StorageObject{}, ErrUnsupportedStorageKind
+			}
+			introspectErr = err
+		}
+	}
+
+	// Generate the status and status message
+	status := "success"
+	var statusMessage string
+	if introspectErr != nil {
+		if storageObject.Kind == "internal" {
+			status = "error"
+			statusMessage = "Internal storage is currently unavailable"
+			logger := logging.LoggerFromContext(ctx)
+			logger.Error("internal storage introspection failed", slog.String("storage_id", storageObjectID), slog.Any("err", introspectErr))
+		} else if errors.Is(introspectErr, ErrInvalidStorageConfig) ||
+			errors.Is(introspectErr, ErrInvalidStorageCredentials) ||
+			errors.Is(introspectErr, ErrInsufficientStorageCredentialsPermissions) {
+			status = "error"
+			statusMessage = introspectErr.Error()
+		} else {
+			return db.StorageObject{}, fmt.Errorf("get storage object status: %w", introspectErr)
+		}
+	}
+
+	updated, err := q.SetStorageStatus(ctx, db.SetStorageStatusParams{
+		ID:            storageObjectID,
+		WorkspaceID:   workspaceID,
+		Status:        status,
+		StatusMessage: convert.ToNullString(statusMessage),
+		UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("set storage status: %w", err)
+	}
+
+	return updated, nil
 }

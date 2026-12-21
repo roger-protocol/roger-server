@@ -328,6 +328,8 @@ func (q *Queries) RenameStorageObject(ctx context.Context, arg RenameStorageObje
 const rotateStorageObjectCredentials = `-- name: RotateStorageObjectCredentials :one
 UPDATE storage_objects
 SET
+    status = ?,
+    status_message = ?,
     encrypted_credentials = ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
@@ -335,15 +337,64 @@ RETURNING id, workspace_id, kind, name, status, status_message, config_json, enc
 `
 
 type RotateStorageObjectCredentialsParams struct {
-	EncryptedCredentials []byte `json:"encrypted_credentials"`
-	UpdatedAt            string `json:"updated_at"`
-	ID                   string `json:"id"`
-	WorkspaceID          string `json:"workspace_id"`
+	Status               string         `json:"status"`
+	StatusMessage        sql.NullString `json:"status_message"`
+	EncryptedCredentials []byte         `json:"encrypted_credentials"`
+	UpdatedAt            string         `json:"updated_at"`
+	ID                   string         `json:"id"`
+	WorkspaceID          string         `json:"workspace_id"`
 }
 
 func (q *Queries) RotateStorageObjectCredentials(ctx context.Context, arg RotateStorageObjectCredentialsParams) (StorageObject, error) {
 	row := q.db.QueryRowContext(ctx, rotateStorageObjectCredentials,
+		arg.Status,
+		arg.StatusMessage,
 		arg.EncryptedCredentials,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.WorkspaceID,
+	)
+	var i StorageObject
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Kind,
+		&i.Name,
+		&i.Status,
+		&i.StatusMessage,
+		&i.ConfigJson,
+		&i.EncryptedCredentials,
+		&i.StorageCapacity,
+		&i.StorageUsed,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const setStorageStatus = `-- name: SetStorageStatus :one
+UPDATE storage_objects
+SET
+    status = ?,
+    status_message = ?,
+    updated_at = ?
+WHERE id = ? AND workspace_id = ?
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+`
+
+type SetStorageStatusParams struct {
+	Status        string         `json:"status"`
+	StatusMessage sql.NullString `json:"status_message"`
+	UpdatedAt     string         `json:"updated_at"`
+	ID            string         `json:"id"`
+	WorkspaceID   string         `json:"workspace_id"`
+}
+
+func (q *Queries) SetStorageStatus(ctx context.Context, arg SetStorageStatusParams) (StorageObject, error) {
+	row := q.db.QueryRowContext(ctx, setStorageStatus,
+		arg.Status,
+		arg.StatusMessage,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.WorkspaceID,
