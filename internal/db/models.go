@@ -8,6 +8,17 @@ import (
 	"database/sql"
 )
 
+type Project struct {
+	ID             string         `json:"id"`
+	WorkspaceID    string         `json:"workspace_id"`
+	StorageID      string         `json:"storage_id"`
+	Name           string         `json:"name"`
+	Kind           string         `json:"kind"`
+	CreatedAt      string         `json:"created_at"`
+	UpdatedAt      string         `json:"updated_at"`
+	LastDeployedAt sql.NullString `json:"last_deployed_at"`
+}
+
 type Provider struct {
 	ID         string         `json:"id"`
 	UserID     string         `json:"user_id"`
