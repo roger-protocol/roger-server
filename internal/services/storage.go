@@ -133,6 +133,34 @@ func sanitizeRawCreds(kind string, rawCreds []byte) ([]byte, error) {
 	return credsBytes, nil
 }
 
+func (s *StorageService) loadVisibleObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
+	object, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
+		ID:          storageObjectID,
+		WorkspaceID: workspaceID,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return db.StorageObject{}, ErrStorageNotFound
+		}
+		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+	}
+
+	if s.isHidden(object) {
+		return db.StorageObject{}, ErrStorageNotFound
+	}
+	return object, nil
+}
+func (s *StorageService) loadMutableObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
+	object, err := s.loadVisibleObject(ctx, q, workspaceID, storageObjectID)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+	if object.Kind == "internal" {
+		return db.StorageObject{}, ErrStorageObjectImmutable
+	}
+	return object, nil
+}
+
 func (s *StorageService) newStorageDriverFromBytes(ctx context.Context, kind string, configBytes, credBytes []byte) (StorageDriver, error) {
 	switch kind {
 	case "S3":
@@ -161,6 +189,22 @@ func (s *StorageService) NewStorageDriver(ctx context.Context, kind string, conf
 		return nil, fmt.Errorf("decrypt credentials: %w", err)
 	}
 	return s.newStorageDriverFromBytes(ctx, kind, []byte(config), credBytes)
+}
+
+func (s *StorageService) ListStorageObjects(ctx context.Context, q *db.Queries, workspaceID string) ([]db.StorageObject, error) {
+	storageObjects, err := q.ListStorageObjects(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list storage objects: %w", err)
+	}
+
+	var filtered []db.StorageObject
+	for _, obj := range storageObjects {
+		if !s.isHidden(obj) {
+			filtered = append(filtered, obj)
+		}
+	}
+
+	return filtered, nil
 }
 
 func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string, kind string, name string, rawConfig []byte, rawCreds []byte) (db.StorageObject, error) {
@@ -214,20 +258,28 @@ func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries,
 	return o, nil
 }
 
-func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, rawCreds []byte) (db.StorageObject, error) {
-	// Get the target storage object
-	storageObject, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
+func (s *StorageService) CreateInternalStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string) (db.StorageObject, error) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	object, err := q.CreateInternalStorageObject(ctx, db.CreateInternalStorageObjectParams{
+		ID:          crypto.GenerateID("rgr_strg"),
 		WorkspaceID: workspaceID,
-		ID:          storageObjectID,
+		Name:        "Internal Storage",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		CreatedBy:   userID,
 	})
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return db.StorageObject{}, ErrStorageNotFound
-		}
-		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+		return db.StorageObject{}, fmt.Errorf("create internal storage object: %w", err)
 	}
-	if storageObject.Kind == "internal" {
-		return db.StorageObject{}, ErrStorageObjectImmutable
+
+	return object, nil
+}
+
+func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, rawCreds []byte) (db.StorageObject, error) {
+	// Get the target storage object
+	storageObject, err := s.loadMutableObject(ctx, q, workspaceID, storageObjectID)
+	if err != nil {
+		return db.StorageObject{}, err
 	}
 
 	// Sanitize the passed raw credentials
@@ -272,18 +324,9 @@ func (s *StorageService) RotateStorageObject(ctx context.Context, q *db.Queries,
 }
 
 func (s *StorageService) DeleteStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
-	object, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
-		ID:          storageObjectID,
-		WorkspaceID: workspaceID,
-	})
+	_, err := s.loadMutableObject(ctx, q, workspaceID, storageObjectID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return db.StorageObject{}, ErrStorageNotFound
-		}
-		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
-	}
-	if object.Kind == "internal" {
-		return db.StorageObject{}, ErrStorageObjectImmutable
+		return db.StorageObject{}, err
 	}
 
 	deleted, err := q.DeleteStorageObject(ctx, db.DeleteStorageObjectParams{
@@ -307,6 +350,11 @@ func (s *StorageService) DeleteStorageObject(ctx context.Context, q *db.Queries,
 }
 
 func (s *StorageService) RenameStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, newName string) (db.StorageObject, error) {
+	_, err := s.loadMutableObject(ctx, q, workspaceID, storageObjectID)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
 	renamed, err := q.RenameStorageObject(ctx, db.RenameStorageObjectParams{
 		ID:          storageObjectID,
 		WorkspaceID: workspaceID,
@@ -330,15 +378,9 @@ func (s *StorageService) RenameStorageObject(ctx context.Context, q *db.Queries,
 
 func (s *StorageService) IntrospectStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string) (db.StorageObject, error) {
 	// Retrieve Storage Object
-	storageObject, err := q.GetStorageObject(ctx, db.GetStorageObjectParams{
-		ID:          storageObjectID,
-		WorkspaceID: workspaceID,
-	})
+	storageObject, err := s.loadVisibleObject(ctx, q, workspaceID, storageObjectID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return db.StorageObject{}, ErrStorageNotFound
-		}
-		return db.StorageObject{}, fmt.Errorf("get storage object: %w", err)
+		return db.StorageObject{}, err
 	}
 
 	// Retrieve the introspection error
@@ -392,4 +434,45 @@ func (s *StorageService) IntrospectStorageObject(ctx context.Context, q *db.Quer
 	}
 
 	return updated, nil
+}
+
+// Internal Storage stuff
+
+func (s *StorageService) InternalStorageEnabled() bool {
+	return s.internalDriver != nil && s.config.Storage != nil && s.config.Storage.FreeUserStorageQuota > 0
+}
+
+func (s *StorageService) InternalStorageCapacity() int64 {
+	if s.InternalStorageEnabled() {
+		return s.config.Storage.FreeUserStorageQuota
+	}
+	return 0
+}
+
+func (s *StorageService) isHidden(obj db.StorageObject) bool {
+	return obj.Kind == "internal" && !s.InternalStorageEnabled() && obj.StorageUsed <= 0
+}
+
+func (s *StorageService) EffectiveStatus(obj db.StorageObject) (string, *string) {
+	status := obj.Status
+	statusMessage := convert.FromNullString(obj.StatusMessage)
+
+	if obj.Kind != "internal" {
+		return status, statusMessage
+	}
+
+	if status != "error" {
+		switch {
+		case !s.InternalStorageEnabled():
+			status = "warning"
+			msg := "Internal storage is disabled on this node. Existing files are kept, new uploads will be blocked"
+			statusMessage = &msg
+		case obj.StorageUsed >= s.InternalStorageCapacity():
+			status = "warning"
+			msg := "Storage quota exceeded. New uploads will be blocked"
+			statusMessage = &msg
+		}
+	}
+
+	return status, statusMessage
 }

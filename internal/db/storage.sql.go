@@ -10,6 +10,66 @@ import (
 	"database/sql"
 )
 
+const createInternalStorageObject = `-- name: CreateInternalStorageObject :one
+INSERT INTO storage_objects (
+    id,
+    workspace_id,
+    kind,
+    name,
+    status,
+    created_at,
+    updated_at,
+    created_by
+)
+VALUES (
+    ?1,
+    ?2,
+    'internal',
+    ?3,
+    'success',
+    ?4,
+    ?5,
+    ?6
+)
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
+`
+
+type CreateInternalStorageObjectParams struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	CreatedBy   string `json:"created_by"`
+}
+
+func (q *Queries) CreateInternalStorageObject(ctx context.Context, arg CreateInternalStorageObjectParams) (StorageObject, error) {
+	row := q.db.QueryRowContext(ctx, createInternalStorageObject,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.CreatedBy,
+	)
+	var i StorageObject
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Kind,
+		&i.Name,
+		&i.Status,
+		&i.StatusMessage,
+		&i.ConfigJson,
+		&i.EncryptedCredentials,
+		&i.StorageUsed,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
 const createStorageObject = `-- name: CreateStorageObject :one
 INSERT INTO storage_objects (
     id,
@@ -39,9 +99,9 @@ SELECT
 WHERE (
     SELECT COUNT(*)
     FROM storage_objects AS so
-    WHERE so.workspace_id = ?2
+    WHERE so.workspace_id = ?2 AND so.kind != 'internal'
 ) < CAST(?12 AS INTEGER)
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type CreateStorageObjectParams struct {
@@ -84,7 +144,6 @@ func (q *Queries) CreateStorageObject(ctx context.Context, arg CreateStorageObje
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -99,7 +158,7 @@ SET
     storage_used = storage_used - ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type DecrementStorageObjectUsageParams struct {
@@ -126,7 +185,6 @@ func (q *Queries) DecrementStorageObjectUsage(ctx context.Context, arg Decrement
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -137,8 +195,8 @@ func (q *Queries) DecrementStorageObjectUsage(ctx context.Context, arg Decrement
 
 const deleteStorageObject = `-- name: DeleteStorageObject :one
 DELETE FROM storage_objects
-WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+WHERE id = ? AND workspace_id = ? AND kind != 'internal'
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type DeleteStorageObjectParams struct {
@@ -158,7 +216,6 @@ func (q *Queries) DeleteStorageObject(ctx context.Context, arg DeleteStorageObje
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -168,7 +225,7 @@ func (q *Queries) DeleteStorageObject(ctx context.Context, arg DeleteStorageObje
 }
 
 const getStorageObject = `-- name: GetStorageObject :one
-SELECT id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by FROM storage_objects
+SELECT id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by FROM storage_objects
 WHERE workspace_id = ? AND id = ?
 LIMIT 1
 `
@@ -190,7 +247,6 @@ func (q *Queries) GetStorageObject(ctx context.Context, arg GetStorageObjectPara
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -205,22 +261,26 @@ SET
     storage_used = storage_used + ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+    AND (?5 IS NULL
+    OR storage_used + ? <= ?5)
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type IncrementStorageObjectUsageParams struct {
-	UploadedFileSize int64  `json:"uploaded_file_size"`
-	UpdatedAt        string `json:"updated_at"`
-	ID               string `json:"id"`
-	WorkspaceID      string `json:"workspace_id"`
+	Size            int64       `json:"size"`
+	UpdatedAt       string      `json:"updated_at"`
+	ID              string      `json:"id"`
+	WorkspaceID     string      `json:"workspace_id"`
+	StorageCapacity interface{} `json:"storage_capacity"`
 }
 
 func (q *Queries) IncrementStorageObjectUsage(ctx context.Context, arg IncrementStorageObjectUsageParams) (StorageObject, error) {
 	row := q.db.QueryRowContext(ctx, incrementStorageObjectUsage,
-		arg.UploadedFileSize,
+		arg.Size,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.WorkspaceID,
+		arg.StorageCapacity,
 	)
 	var i StorageObject
 	err := row.Scan(
@@ -232,7 +292,6 @@ func (q *Queries) IncrementStorageObjectUsage(ctx context.Context, arg Increment
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -242,7 +301,7 @@ func (q *Queries) IncrementStorageObjectUsage(ctx context.Context, arg Increment
 }
 
 const listStorageObjects = `-- name: ListStorageObjects :many
-SELECT id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by FROM storage_objects
+SELECT id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by FROM storage_objects
 WHERE workspace_id = ?
 `
 
@@ -264,7 +323,6 @@ func (q *Queries) ListStorageObjects(ctx context.Context, workspaceID string) ([
 			&i.StatusMessage,
 			&i.ConfigJson,
 			&i.EncryptedCredentials,
-			&i.StorageCapacity,
 			&i.StorageUsed,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -288,8 +346,8 @@ UPDATE storage_objects
 SET
     name = ?,
     updated_at = ?
-WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+WHERE id = ? AND workspace_id = ? AND kind != 'internal'
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type RenameStorageObjectParams struct {
@@ -316,7 +374,6 @@ func (q *Queries) RenameStorageObject(ctx context.Context, arg RenameStorageObje
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -332,8 +389,8 @@ SET
     status_message = ?,
     encrypted_credentials = ?,
     updated_at = ?
-WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+WHERE id = ? AND workspace_id = ? AND kind != 'internal'
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type RotateStorageObjectCredentialsParams struct {
@@ -364,7 +421,6 @@ func (q *Queries) RotateStorageObjectCredentials(ctx context.Context, arg Rotate
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -380,7 +436,7 @@ SET
     status_message = ?,
     updated_at = ?
 WHERE id = ? AND workspace_id = ?
-RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_capacity, storage_used, created_at, updated_at, created_by
+RETURNING id, workspace_id, kind, name, status, status_message, config_json, encrypted_credentials, storage_used, created_at, updated_at, created_by
 `
 
 type SetStorageStatusParams struct {
@@ -409,7 +465,6 @@ func (q *Queries) SetStorageStatus(ctx context.Context, arg SetStorageStatusPara
 		&i.StatusMessage,
 		&i.ConfigJson,
 		&i.EncryptedCredentials,
-		&i.StorageCapacity,
 		&i.StorageUsed,
 		&i.CreatedAt,
 		&i.UpdatedAt,

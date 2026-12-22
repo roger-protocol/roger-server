@@ -11,11 +11,12 @@ import (
 )
 
 type WorkspaceService struct {
-	db *sql.DB
+	db      *sql.DB
+	storage *StorageService
 }
 
-func NewWorkspaceService(db *sql.DB) *WorkspaceService {
-	return &WorkspaceService{db: db}
+func NewWorkspaceService(db *sql.DB, storage *StorageService) *WorkspaceService {
+	return &WorkspaceService{db: db, storage: storage}
 }
 
 func (s *WorkspaceService) CreatePersonalWorkspaceTx(ctx context.Context, q *db.Queries, user db.User) (db.Workspace, error) {
@@ -41,6 +42,12 @@ func (s *WorkspaceService) CreatePersonalWorkspaceTx(ctx context.Context, q *db.
 	})
 	if err != nil {
 		return db.Workspace{}, fmt.Errorf("create workspace member: %w", err)
+	}
+
+	// Create internal storage object
+	_, err = s.storage.CreateInternalStorageObject(ctx, q, user.ID, workspace.ID)
+	if err != nil {
+		return db.Workspace{}, fmt.Errorf("create internal storage object: %w", err)
 	}
 
 	return workspace, nil

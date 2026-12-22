@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	CreateInternalStorageObject(ctx context.Context, arg CreateInternalStorageObjectParams) (StorageObject, error)
 	CreateProvider(ctx context.Context, arg CreateProviderParams) (Provider, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateStorageObject(ctx context.Context, arg CreateStorageObjectParams) (StorageObject, error)

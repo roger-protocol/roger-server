@@ -25,6 +25,8 @@ func (s *Server) toApiStorageObject(object db.StorageObject) (StorageObject, err
 		return StorageObject{}, err
 	}
 
+	status, statusMessage := s.storage.EffectiveStatus(object)
+
 	switch kind {
 	case "S3":
 		var config services.S3Config
@@ -41,8 +43,8 @@ func (s *Server) toApiStorageObject(object db.StorageObject) (StorageObject, err
 			Id:              object.ID,
 			Name:            object.Name,
 			Kind:            S3CompatibleStorageKind(object.Kind),
-			Status:          S3CompatibleStorageStatus(object.Status),
-			StatusMessage:   convert.FromNullString(object.StatusMessage),
+			Status:          S3CompatibleStorageStatus(status),
+			StatusMessage:   statusMessage,
 			BucketName:      config.BucketName,
 			StorageEndpoint: config.StorageEndpoint,
 			Region:          config.Region,
@@ -51,22 +53,19 @@ func (s *Server) toApiStorageObject(object db.StorageObject) (StorageObject, err
 		})
 		return S3StorageObject, nil
 	case "internal":
-		var storageCapacity int64
-		if storageCapacityPtr := convert.FromNullInt64(object.StorageCapacity); storageCapacityPtr != nil {
-			storageCapacity = *storageCapacityPtr
-		}
 		var InternalStorageObject StorageObject
 		InternalStorageObject.FromInternalStorage(InternalStorage{
 			Id:              object.ID,
 			Name:            object.Name,
 			Kind:            InternalStorageKind(object.Kind),
-			Status:          InternalStorageStatus(object.Status),
-			StatusMessage:   convert.FromNullString(object.StatusMessage),
-			StorageCapacity: int(storageCapacity),
+			Status:          InternalStorageStatus(status),
+			StatusMessage:   statusMessage,
+			StorageCapacity: int(s.storage.InternalStorageCapacity()),
 			StorageUsed:     int(object.StorageUsed),
 			CreatedAt:       createdAt,
 			UpdatedAt:       updatedAt,
 		})
+
 		return InternalStorageObject, nil
 	default:
 		return StorageObject{}, services.ErrUnsupportedStorageKind
@@ -79,7 +78,7 @@ func (s *Server) ListStorageObjects(ctx context.Context, request ListStorageObje
 		return ListStorageObjects500JSONResponse(serverError), nil
 	}
 
-	objects, err := s.queries.ListStorageObjects(ctx, actor.WorkspaceID)
+	objects, err := s.storage.ListStorageObjects(ctx, s.queries, actor.WorkspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list storage objects: %w", err)
 	}
@@ -179,7 +178,7 @@ func (s *Server) RenameStorageObject(ctx context.Context, request RenameStorageO
 		if errors.Is(err, services.ErrStorageNotFound) {
 			return RenameStorageObject404JSONResponse(newApiError("resource_not_found", err.Error())), nil
 		}
-		if errors.Is(err, services.ErrStorageNameAlreadyUsed) {
+		if errors.Is(err, services.ErrStorageNameAlreadyUsed) || errors.Is(err, services.ErrStorageObjectImmutable) {
 			return RenameStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		return nil, err
@@ -205,7 +204,7 @@ func (s *Server) RotateStorageObject(ctx context.Context, request RotateStorageO
 
 	rotated, err := s.storage.RotateStorageObject(ctx, s.queries, actor.WorkspaceID, request.StorageId, rawBody)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidStorageConfig) {
+		if errors.Is(err, services.ErrInvalidStorageConfig) || errors.Is(err, services.ErrStorageObjectImmutable) {
 			return RotateStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		if errors.Is(err, services.ErrStorageNotFound) {
@@ -216,9 +215,6 @@ func (s *Server) RotateStorageObject(ctx context.Context, request RotateStorageO
 		}
 		if errors.Is(err, services.ErrInvalidStorageCredentials) {
 			return RotateStorageObject400JSONResponse(newApiError("invalid_credentials", err.Error())), nil
-		}
-		if errors.Is(err, services.ErrStorageObjectImmutable) {
-			return RotateStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		return nil, fmt.Errorf("rotate storage object: %w", err)
 	}
