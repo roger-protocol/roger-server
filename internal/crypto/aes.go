@@ -62,6 +62,9 @@ func AESDecrypt(hexKey string, data []byte) ([]byte, error) {
 	}
 
 	nonceSize := gcm.NonceSize()
+	if len(data) < nonceSize {
+		return nil, errors.New("encrypted data size is smaller than the nonce size")
+	}
 	nonce, cipher := data[:nonceSize], data[nonceSize:]
 
 	return gcm.Open(nil, nonce, cipher, nil)
