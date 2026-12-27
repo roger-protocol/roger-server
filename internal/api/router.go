@@ -37,6 +37,7 @@ func (e *AuthError) Error() string {
 }
 
 type actorContextKey struct{}
+type countryContextKey struct{}
 
 type AuthMethod string
 
@@ -145,7 +146,7 @@ func clientCountryFromHeader(header string) func(http.Handler) http.Handler {
 					country = ""
 				}
 			}
-			ctx := context.WithValue(r.Context(), "clientCountry", country)
+			ctx := context.WithValue(r.Context(), countryContextKey{}, country)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -241,7 +242,7 @@ func strictServerOperationLogger(f StrictHandlerFunc, operationID string) Strict
 }
 
 func GetClientCountry(ctx context.Context) string {
-	if v, ok := ctx.Value("clientCountry").(string); ok {
+	if v, ok := ctx.Value(countryContextKey{}).(string); ok {
 		return v
 	}
 	return ""
