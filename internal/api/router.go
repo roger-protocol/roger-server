@@ -309,7 +309,8 @@ func NewRouter(s *Server) (http.Handler, error) {
 
 	strictHandler := NewStrictHandlerWithOptions(s, []StrictMiddlewareFunc{strictServerOperationLogger}, StrictHTTPServerOptions{
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			logging.With(r.Context(), slog.Any("error", err))
+			logger := logging.LoggerFromContext(r.Context())
+			logger.Error("unhandled request error", slog.Any("error", err))
 			writeServerError(w)
 		},
 	})

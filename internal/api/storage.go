@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/roger-protocol/roger-server/internal/convert"
 	"github.com/roger-protocol/roger-server/internal/db"
+	"github.com/roger-protocol/roger-server/internal/logging"
 	"github.com/roger-protocol/roger-server/internal/services"
 )
 
@@ -87,6 +89,11 @@ func (s *Server) ListStorageObjects(ctx context.Context, request ListStorageObje
 	for _, object := range objects {
 		apiObject, err := s.toApiStorageObject(object)
 		if err != nil {
+			logging.LoggerFromContext(ctx).Error("skipping malformed storage object",
+				slog.String("storage_id", object.ID),
+				slog.String("kind", object.Kind),
+				slog.Any("error", err),
+			)
 			continue
 		}
 		apiObjects = append(apiObjects, apiObject)
