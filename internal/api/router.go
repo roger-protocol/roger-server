@@ -141,7 +141,7 @@ func clientCountryFromHeader(header string) func(http.Handler) http.Handler {
 			country := r.Header.Get(safeHeader)
 			if country != "XX" && country != "T1" {
 				region, err := language.ParseRegion(country)
-				if err != nil || region.IsCountry() {
+				if err != nil || !region.IsCountry() {
 					country = ""
 				}
 			}
