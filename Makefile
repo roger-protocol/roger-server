@@ -14,7 +14,7 @@ generate-db:
 generate: generate-api generate-db
 
 build: generate
-	go build -o bin/rogerd ./cmd/rogerd
+	go build --ldflags="-s -w" -o bin/rogerd ./cmd/rogerd
 
 run: generate
 	go run ./cmd/rogerd
