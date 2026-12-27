@@ -68,7 +68,7 @@ func (l *localStorageDriver) Upload(ctx context.Context, key string, file io.Rea
 
 	// Create the shard dir (if hash=af3b134 -> path=af/3b/af3b134)
 	blobPath := filepath.Join("blobs", keyHash[:2], keyHash[2:4], keyHash)
-	if err := l.root.MkdirAll(blobPath, 0o750); err != nil {
+	if err := l.root.MkdirAll(filepath.Dir(blobPath), 0o750); err != nil {
 		return fmt.Errorf("create shard directory: %w", err)
 	}
 
