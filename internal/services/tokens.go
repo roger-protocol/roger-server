@@ -22,6 +22,7 @@ var (
 	ErrInvalidJwtSignature  = fmt.Errorf("%w: invalid jwt signature", ErrInvalidJwt)
 	ErrJwtMalformed         = fmt.Errorf("%w: invalid or malformed jwt", ErrInvalidJwt)
 	ErrJwtExpired           = fmt.Errorf("%w: jwt has expired", ErrInvalidJwt)
+	ErrJwtStale             = fmt.Errorf("%w: jwt is stale and must be refreshed", ErrInvalidJwt)
 	ErrJwtRevoked           = fmt.Errorf("%w: jwt was revoked", ErrInvalidJwt)
 )
 
@@ -99,7 +100,7 @@ func (s *TokenService) ValidateJWT(jwtString string) (JWTClaims, error) {
 	}
 
 	if claims.BootId != s.bootID {
-		return JWTClaims{}, ErrJwtExpired
+		return JWTClaims{}, ErrJwtStale
 	}
 
 	if s.revokedCache.Has(claims.ID) {
