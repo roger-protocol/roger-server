@@ -32,7 +32,10 @@ func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logge
 		return nil, fmt.Errorf("create storage service: %w", err)
 	}
 	providers := services.NewProviderService(cfg)
-	tokens := services.NewTokenService(logger, cfg)
+	tokens, err := services.NewTokenService(logger, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("create tokens service: %w", err)
+	}
 	sessions := services.NewSessionService(tokens)
 	workspaces := services.NewWorkspaceService(db, storage)
 	users := services.NewUserService(db, workspaces)
