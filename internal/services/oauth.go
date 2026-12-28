@@ -114,6 +114,12 @@ func (s *OAuthService) ConsumeAuthorizationCode(ctx context.Context, q *db.Queri
 }
 
 func (s *OAuthService) HandleOAuthCallback(ctx context.Context, q *db.Queries, providerID string, state oauthState, code string) (string, error) {
+	// Exchange provider code for a provider jwt claims
+	providerClaims, err := s.providers.ExchangeAuthorizationCode(ctx, providerID, code)
+	if err != nil {
+		return "", fmt.Errorf("exchange authorization code: %w", err)
+	}
+
 	// Create transaction
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -121,12 +127,6 @@ func (s *OAuthService) HandleOAuthCallback(ctx context.Context, q *db.Queries, p
 	}
 	defer tx.Rollback()
 	qtx := q.WithTx(tx)
-
-	// Exchange provider code for a provider jwt claims
-	providerClaims, err := s.providers.ExchangeAuthorizationCode(ctx, providerID, code)
-	if err != nil {
-		return "", fmt.Errorf("exchange authorization code: %w", err)
-	}
 
 	// Get the user linked to that provider or create it
 	user, created, err := s.users.GetOrCreateUserFromProviderClaimsTx(ctx, qtx, providerID, providerClaims)
