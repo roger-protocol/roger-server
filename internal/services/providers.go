@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -185,6 +186,13 @@ func (s *ProviderService) ExchangeAuthorizationCode(ctx context.Context, provide
 	_, _, err = jwt.NewParser().ParseUnverified(rawIDToken, &claims)
 	if err != nil {
 		return providerClaims{}, fmt.Errorf("parse id_token: %w", err)
+	}
+
+	if !slices.Contains(claims.Audience, providerCfg.ClientID) ||
+		claims.ExpiresAt == nil || claims.ExpiresAt.Before(time.Now()) ||
+		(claims.NotBefore != nil && claims.NotBefore.After(time.Now())) ||
+		claims.Subject == "" {
+		return providerClaims{}, errors.New("invalid provider claims")
 	}
 
 	return claims, nil
