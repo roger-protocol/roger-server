@@ -110,7 +110,7 @@ func (s *TokenService) ValidateJWT(jwtString string) (JWTClaims, error) {
 }
 
 func (s *TokenService) ParseJwt(jwtString string, extraOpts ...jwt.ParserOption) (JWTClaims, error) {
-	opts := append([]jwt.ParserOption{jwt.WithIssuer(s.config.Server.ServerURL)}, extraOpts...)
+	opts := append([]jwt.ParserOption{jwt.WithIssuer(s.config.Server.ServerURL), jwt.WithExpirationRequired()}, extraOpts...)
 	token, err := jwt.ParseWithClaims(
 		jwtString,
 		&JWTClaims{},
