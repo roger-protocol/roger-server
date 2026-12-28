@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -62,12 +62,11 @@ func recoverer(next http.Handler) http.Handler {
 
 				// Print a clean trace
 				pcs := make([]uintptr, 32)               // allocate 32 PCs for up to 32 traces
-				n := runtime.Callers(4, pcs)             // Fill the slice with the 32 latest PC traces
+				n := runtime.Callers(3, pcs)             // Fill the slice with the 32 latest PC traces
 				frames := runtime.CallersFrames(pcs[:n]) // Retrieve info about each PC into a "frame"
 
-				var trace strings.Builder
-				fmt.Fprintf(&trace, "PanicError: %v\n", err)
-
+				attrs := make([]any, 0, n)
+				i := 0
 				for {
 					// Iterate over each frame
 					frame, more := frames.Next()
@@ -80,15 +79,22 @@ func recoverer(next http.Handler) http.Handler {
 							relPath = frame.File
 						}
 
-						fmt.Fprintf(&trace, "    at %s (%s:%d)\n", frame.Function, relPath, frame.Line)
+						attrs = append(attrs, slog.Group(strconv.Itoa(i),
+							slog.String("file", fmt.Sprintf("%s:%d", relPath, frame.Line)),
+							slog.String("function", frame.Function),
+						))
 					}
 
 					if !more {
 						break
 					}
+					i++
 				}
 
-				log.Print(trace.String())
+				logging.LoggerFromContext(r.Context()).Error("handler panic caught in recovery",
+					slog.Any("panic", err),
+					slog.Group("stack", attrs...),
+				)
 				writeServerError(w)
 			}
 		}()

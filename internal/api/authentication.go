@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +15,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/roger-protocol/roger-server/internal/crypto"
 	"github.com/roger-protocol/roger-server/internal/db"
+	"github.com/roger-protocol/roger-server/internal/logging"
 	"github.com/roger-protocol/roger-server/internal/services"
 )
 
@@ -116,7 +117,10 @@ func (s *Server) newOAuthCallbackHandler(providerID string) http.HandlerFunc {
 
 		ac, err := s.oauth.HandleOAuthCallback(ctx, s.queries, providerID, oauthState, code)
 		if err != nil {
-			log.Printf("error while handling oauth callback: %v", err)
+			logging.LoggerFromContext(r.Context()).Error("error while handling oauth callback",
+				slog.String("provider_id", providerID),
+				slog.Any("error", err),
+			)
 			redirectWithError("server_error", "there was an error while handling your request, please try again later.")
 			return
 		}
@@ -205,7 +209,6 @@ func (s *Server) RevokeToken(ctx context.Context, request RevokeTokenRequestObje
 		accessToken := body.Token
 		claims, err := s.tokens.ParseJwt(accessToken, jwt.WithoutClaimsValidation())
 		if err != nil {
-			fmt.Printf("err: %v\n", err)
 			if errors.Is(err, services.ErrInvalidJwt) {
 				return RevokeToken200Response{}, nil
 			}
