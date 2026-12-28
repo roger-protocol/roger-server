@@ -34,6 +34,7 @@ UPDATE sessions
 SET
     access_token_jti = ?,
     access_token_expires_at = ?,
+    refresh_token_hash = ?,
     ip_address = ?,
     country = ?,
     last_used_at = ?

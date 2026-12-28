@@ -124,12 +124,17 @@ func (s *SessionService) RefreshSession(ctx context.Context, q *db.Queries, work
 		country = oldSession.Country.String
 	}
 
+	newRefreshToken, err := crypto.GenerateSafeToken("rgr_rt")
+	if err != nil {
+		return CreatedSession{}, fmt.Errorf("generate new refresh token: %w", err)
+	}
 	newSession, err := q.RefreshSession(ctx, db.RefreshSessionParams{
 		ID:                   oldSession.ID,
 		IpAddress:            convert.ToNullString(ipAddress),
 		Country:              convert.ToNullString(country),
 		AccessTokenJti:       claims.ID,
 		AccessTokenExpiresAt: claims.ExpiresAt.Format(time.RFC3339),
+		RefreshTokenHash:     crypto.Hash256([]byte(newRefreshToken), hex.EncodeToString),
 		LastUsedAt:           time.Now().UTC().Format(time.RFC3339),
 	})
 	if err != nil {
@@ -140,7 +145,7 @@ func (s *SessionService) RefreshSession(ctx context.Context, q *db.Queries, work
 	return CreatedSession{
 		Session:      newSession,
 		AccessToken:  jwt,
-		RefreshToken: refreshToken,
+		RefreshToken: newRefreshToken,
 		Claims:       claims,
 	}, nil
 }

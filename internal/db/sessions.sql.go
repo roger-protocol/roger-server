@@ -162,6 +162,7 @@ UPDATE sessions
 SET
     access_token_jti = ?,
     access_token_expires_at = ?,
+    refresh_token_hash = ?,
     ip_address = ?,
     country = ?,
     last_used_at = ?
@@ -172,6 +173,7 @@ RETURNING id, user_id, ip_address, country, client_name, refresh_token_hash, acc
 type RefreshSessionParams struct {
 	AccessTokenJti       string         `json:"access_token_jti"`
 	AccessTokenExpiresAt string         `json:"access_token_expires_at"`
+	RefreshTokenHash     string         `json:"refresh_token_hash"`
 	IpAddress            sql.NullString `json:"ip_address"`
 	Country              sql.NullString `json:"country"`
 	LastUsedAt           string         `json:"last_used_at"`
@@ -182,6 +184,7 @@ func (q *Queries) RefreshSession(ctx context.Context, arg RefreshSessionParams) 
 	row := q.db.QueryRowContext(ctx, refreshSession,
 		arg.AccessTokenJti,
 		arg.AccessTokenExpiresAt,
+		arg.RefreshTokenHash,
 		arg.IpAddress,
 		arg.Country,
 		arg.LastUsedAt,
