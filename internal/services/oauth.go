@@ -79,11 +79,10 @@ func (s *OAuthService) CreateAuthorizationCode(ctx context.Context, q *db.Querie
 func (s *OAuthService) ConsumeAuthorizationCode(ctx context.Context, q *db.Queries, authorizationCode string, redirectUri string, codeVerifier string) (db.User, error) {
 	// Hash the authorizationCode and get it's details
 	acHash := crypto.Hash256([]byte(authorizationCode), hex.EncodeToString)
-	ac, exists := s.acStore.Get(acHash)
+	ac, exists := s.acStore.Pop(acHash)
 	if !exists {
 		return db.User{}, ErrInvalidAuthorizationCode
 	}
-	s.acStore.Delete(acHash)
 
 	// Check if the redirect uri matches the previous redirect uri
 	if ac.RedirectUri != redirectUri {

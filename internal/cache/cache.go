@@ -82,6 +82,19 @@ func (c *Cache[K, V]) Delete(key K) {
 	delete(c.items, key)
 }
 
+func (c *Cache[K, V]) Pop(key K) (V, bool) {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	item, exists := c.items[key]
+	delete(c.items, key)
+	if !exists || time.Now().After(item.expiresAt) {
+		var zero V
+		return zero, false
+	}
+	return item.value, true
+}
+
 func (c *Cache[K, V]) Close() {
 	c.task.Close()
 }
