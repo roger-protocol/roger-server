@@ -240,7 +240,7 @@ func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries,
 		EncryptedCredentials: encryptedCredsBytes,
 		CreatedAt:            now,
 		UpdatedAt:            now,
-		CreatedBy:            userID,
+		CreatedBy:            convert.ToNullString(userID),
 		MaxStorageObjects:    int64(s.config.Features.Storage.MaxStorageObjectsPerWorkspace),
 	})
 	if err != nil {
@@ -258,7 +258,7 @@ func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries,
 	return o, nil
 }
 
-func (s *StorageService) CreateInternalStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string) (db.StorageObject, error) {
+func (s *StorageService) CreateInternalStorageObject(ctx context.Context, q *db.Queries, workspaceID string) (db.StorageObject, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	object, err := q.CreateInternalStorageObject(ctx, db.CreateInternalStorageObjectParams{
 		ID:          crypto.GenerateID("rgr_strg"),
@@ -266,7 +266,6 @@ func (s *StorageService) CreateInternalStorageObject(ctx context.Context, q *db.
 		Name:        "Internal Storage",
 		CreatedAt:   now,
 		UpdatedAt:   now,
-		CreatedBy:   userID,
 	})
 	if err != nil {
 		return db.StorageObject{}, fmt.Errorf("create internal storage object: %w", err)

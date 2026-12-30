@@ -45,7 +45,7 @@ func (s *WorkspaceService) CreatePersonalWorkspaceTx(ctx context.Context, q *db.
 	}
 
 	// Create internal storage object
-	_, err = s.storage.CreateInternalStorageObject(ctx, q, user.ID, workspace.ID)
+	_, err = s.storage.CreateInternalStorageObject(ctx, q, workspace.ID)
 	if err != nil {
 		return db.Workspace{}, fmt.Errorf("create internal storage object: %w", err)
 	}

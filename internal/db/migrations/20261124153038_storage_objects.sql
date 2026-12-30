@@ -1,7 +1,7 @@
 -- +goose Up
 CREATE TABLE storage_objects(
     id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('S3', 'internal')),
     name TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('success', 'warning', 'error', 'info')),
@@ -15,7 +15,7 @@ CREATE TABLE storage_objects(
 
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    created_by TEXT NOT NULL REFERENCES users(id),
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
 
     UNIQUE (workspace_id, name), -- Automatically creates a BTree indexing workspace_ids
 

@@ -54,7 +54,7 @@ type StorageObject struct {
 	StorageUsed          int64          `json:"storage_used"`
 	CreatedAt            string         `json:"created_at"`
 	UpdatedAt            string         `json:"updated_at"`
-	CreatedBy            string         `json:"created_by"`
+	CreatedBy            sql.NullString `json:"created_by"`
 }
 
 type User struct {
