@@ -26,7 +26,6 @@ func (s *WorkspaceService) CreatePersonalWorkspaceTx(ctx context.Context, q *db.
 		ID:         crypto.GenerateID("rgr_wsp"),
 		Name:       user.Username + "'s Workspace",
 		IsPersonal: true,
-		CreatedBy:  user.ID,
 		CreatedAt:  now,
 	})
 	if err != nil {

@@ -35,12 +35,12 @@ RETURNING id, workspace_id, kind, name, status, status_message, config_json, enc
 `
 
 type CreateInternalStorageObjectParams struct {
-	ID          string `json:"id"`
-	WorkspaceID string `json:"workspace_id"`
-	Name        string `json:"name"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
-	CreatedBy   string `json:"created_by"`
+	ID          string         `json:"id"`
+	WorkspaceID string         `json:"workspace_id"`
+	Name        string         `json:"name"`
+	CreatedAt   string         `json:"created_at"`
+	UpdatedAt   string         `json:"updated_at"`
+	CreatedBy   sql.NullString `json:"created_by"`
 }
 
 func (q *Queries) CreateInternalStorageObject(ctx context.Context, arg CreateInternalStorageObjectParams) (StorageObject, error) {
@@ -115,7 +115,7 @@ type CreateStorageObjectParams struct {
 	EncryptedCredentials []byte         `json:"encrypted_credentials"`
 	CreatedAt            string         `json:"created_at"`
 	UpdatedAt            string         `json:"updated_at"`
-	CreatedBy            string         `json:"created_by"`
+	CreatedBy            sql.NullString `json:"created_by"`
 	MaxStorageObjects    int64          `json:"max_storage_objects"`
 }
 

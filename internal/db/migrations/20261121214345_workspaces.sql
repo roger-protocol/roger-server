@@ -3,7 +3,7 @@ CREATE TABLE workspaces(
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     is_personal BOOL NOT NULL,
-    created_by TEXT NOT NULL REFERENCES users(id),
+    created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL
 );
 

@@ -67,11 +67,11 @@ type User struct {
 }
 
 type Workspace struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	IsPersonal bool   `json:"is_personal"`
-	CreatedBy  string `json:"created_by"`
-	CreatedAt  string `json:"created_at"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	IsPersonal bool           `json:"is_personal"`
+	CreatedBy  sql.NullString `json:"created_by"`
+	CreatedAt  string         `json:"created_at"`
 }
 
 type WorkspaceMember struct {

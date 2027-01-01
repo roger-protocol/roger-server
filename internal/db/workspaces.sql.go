@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createWorkspace = `-- name: CreateWorkspace :one
@@ -23,11 +24,11 @@ RETURNING id, name, is_personal, created_by, created_at
 `
 
 type CreateWorkspaceParams struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	IsPersonal bool   `json:"is_personal"`
-	CreatedBy  string `json:"created_by"`
-	CreatedAt  string `json:"created_at"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	IsPersonal bool           `json:"is_personal"`
+	CreatedBy  sql.NullString `json:"created_by"`
+	CreatedAt  string         `json:"created_at"`
 }
 
 func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error) {
