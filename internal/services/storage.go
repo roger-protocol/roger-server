@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/roger-protocol/roger-server/internal/config"
 	"github.com/roger-protocol/roger-server/internal/convert"
@@ -27,6 +29,7 @@ var (
 	ErrStorageNotFound                           = errors.New("storage not found")
 	ErrStorageInUse                              = errors.New("storage is still used in one or more projects")
 	ErrStorageNameAlreadyUsed                    = errors.New("storage name already used by another storage object")
+	ErrStorageNameInvalid                        = errors.New("invalid storage name")
 	ErrMaxStorageObjectsLimitExceeded            = errors.New("max storage objects limit exceeded for this workspace")
 	ErrStorageObjectImmutable                    = errors.New("this storage object is immutable and cannot be modified")
 )
@@ -207,7 +210,29 @@ func (s *StorageService) ListStorageObjects(ctx context.Context, q *db.Queries, 
 	return filtered, nil
 }
 
+// validateStorageName trims the name and checks its length in runes, not bytes.
+// Returns the trimmed name to store.
+func (s *StorageService) validateStorageName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	length := utf8.RuneCountInString(name)
+
+	cfg := s.config.Features.Storage
+	if length < cfg.MinStorageNameLength {
+		return "", fmt.Errorf("%w: name is too short (minimum %d characters)", ErrStorageNameInvalid, cfg.MinStorageNameLength)
+	}
+	if length > cfg.MaxStorageNameLength {
+		return "", fmt.Errorf("%w: name is too long (maximum %d characters)", ErrStorageNameInvalid, cfg.MaxStorageNameLength)
+	}
+
+	return name, nil
+}
+
 func (s *StorageService) CreateStorageObject(ctx context.Context, q *db.Queries, userID string, workspaceID string, kind string, name string, rawConfig []byte, rawCreds []byte) (db.StorageObject, error) {
+	name, err := s.validateStorageName(name)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
 	configBytes, err := sanitizeRawConfig(kind, rawConfig)
 	if err != nil {
 		return db.StorageObject{}, err
@@ -350,6 +375,11 @@ func (s *StorageService) DeleteStorageObject(ctx context.Context, q *db.Queries,
 
 func (s *StorageService) RenameStorageObject(ctx context.Context, q *db.Queries, workspaceID string, storageObjectID string, newName string) (db.StorageObject, error) {
 	_, err := s.loadMutableObject(ctx, q, workspaceID, storageObjectID)
+	if err != nil {
+		return db.StorageObject{}, err
+	}
+
+	newName, err = s.validateStorageName(newName)
 	if err != nil {
 		return db.StorageObject{}, err
 	}

@@ -132,16 +132,9 @@ func (s *Server) CreateStorageObject(ctx context.Context, request CreateStorageO
 		return CreateStorageObject400JSONResponse(newApiError("invalid_request", "Cannot create a storage object of type 'internal'")), nil
 	}
 
-	if len(meta.Name) < config.MinStorageNameLength {
-		return CreateStorageObject400JSONResponse(newApiError("invalid_request", fmt.Sprintf("The provided storage name is too short (< %v)", config.MinStorageNameLength))), nil
-	}
-	if len(meta.Name) > config.MaxStorageNameLength {
-		return CreateStorageObject400JSONResponse(newApiError("invalid_request", fmt.Sprintf("The provided storage name is too long (> %v)", config.MaxStorageNameLength))), nil
-	}
-
 	newObject, err := s.storage.CreateStorageObject(ctx, s.queries, actor.UserID, actor.WorkspaceID, meta.Kind, meta.Name, rawBody, rawBody)
 	if err != nil {
-		if errors.Is(err, services.ErrInvalidStorageConfig) || errors.Is(err, services.ErrStorageNameAlreadyUsed) {
+		if errors.Is(err, services.ErrInvalidStorageConfig) || errors.Is(err, services.ErrStorageNameAlreadyUsed) || errors.Is(err, services.ErrStorageNameInvalid) {
 			return CreateStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		if errors.Is(err, services.ErrInvalidStorageCredentials) {
@@ -171,21 +164,12 @@ func (s *Server) RenameStorageObject(ctx context.Context, request RenameStorageO
 	}
 	newName := request.Body.Name
 
-	// Enforce config constraints
-	config := s.config.Features.Storage
-	if len(newName) < config.MinStorageNameLength {
-		return RenameStorageObject400JSONResponse(newApiError("invalid_request", fmt.Sprintf("The provided storage name is too short (< %v)", config.MinStorageNameLength))), nil
-	}
-	if len(newName) > config.MaxStorageNameLength {
-		return RenameStorageObject400JSONResponse(newApiError("invalid_request", fmt.Sprintf("The provided storage name is too long (> %v)", config.MaxStorageNameLength))), nil
-	}
-
 	renamed, err := s.storage.RenameStorageObject(ctx, s.queries, actor.WorkspaceID, request.StorageId, newName)
 	if err != nil {
 		if errors.Is(err, services.ErrStorageNotFound) {
 			return RenameStorageObject404JSONResponse(newApiError("resource_not_found", err.Error())), nil
 		}
-		if errors.Is(err, services.ErrStorageNameAlreadyUsed) || errors.Is(err, services.ErrStorageObjectImmutable) {
+		if errors.Is(err, services.ErrStorageNameAlreadyUsed) || errors.Is(err, services.ErrStorageObjectImmutable) || errors.Is(err, services.ErrStorageNameInvalid) {
 			return RenameStorageObject400JSONResponse(newApiError("invalid_request", err.Error())), nil
 		}
 		return nil, err
