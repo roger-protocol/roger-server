@@ -15,6 +15,7 @@ type Project struct {
 	Name           string         `json:"name"`
 	Kind           string         `json:"kind"`
 	CreatedAt      string         `json:"created_at"`
+	CreatedBy      sql.NullString `json:"created_by"`
 	UpdatedAt      string         `json:"updated_at"`
 	LastDeployedAt sql.NullString `json:"last_deployed_at"`
 }

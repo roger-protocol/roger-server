@@ -22,6 +22,7 @@ type Server struct {
 	oauth      *services.OAuthService
 	workspaces *services.WorkspaceService
 	storage    *services.StorageService
+	projects   *services.ProjectService
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -32,6 +33,7 @@ func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logge
 		return nil, fmt.Errorf("create storage service: %w", err)
 	}
 	providers := services.NewProviderService(cfg)
+	projects := services.NewProjectService(cfg, storage)
 	tokens, err := services.NewTokenService(logger, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create tokens service: %w", err)
@@ -53,6 +55,7 @@ func NewServer(db *sql.DB, q *db.Queries, cfg *config.Config, logger *slog.Logge
 		oauth:      oauth,
 		workspaces: workspaces,
 		storage:    storage,
+		projects:   projects,
 	}, nil
 }
 
